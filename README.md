@@ -1,5 +1,20 @@
 # Criação de Skills — Refatoração Arquitetural Automatizada
 
+## Skill disponível
+
+A skill compartilhada [refactor-arch](.claude/skills/refactor-arch/SKILL.md) foi criada para o [Claude Code](https://code.claude.com/docs/en/skills). Sua localização na raiz permite usá-la nos três projetos deste repositório, sem manter cópias divergentes.
+
+Com o Claude Code instalado, configurado e autenticado, execute no terminal:
+
+```bash
+cd code-smells-project
+claude "/refactor-arch"
+```
+
+Para os demais exemplos, inicie o comando de dentro de `ecommerce-api-legacy` ou `task-manager-api`. Também é possível informar um caminho com `/refactor-arch caminho/do/projeto` em uma sessão Claude Code. Para outro repositório, copie o diretório `.claude/skills/refactor-arch/` para a mesma localização nesse repositório ou instale-o em `~/.claude/skills/refactor-arch/`.
+
+A análise e o relatório são apresentados sem alteração de arquivos. A skill espera confirmação explícita antes de fazer a baseline e modificar o projeto; mudanças incompatíveis e operações potencialmente destrutivas exigem autorização adicional. A cobertura e o resultado dependem das ferramentas e do ambiente disponíveis e devem ser verificados em cada execução.
+
 Ao longo do curso você aprendeu o que são Skills e como elas permitem que um agente de IA atue como um especialista em tarefas específicas. Agora imagine o seguinte cenário: você herdou 3 projetos legados com problemas de arquitetura, segurança e qualidade de código. Revisar e corrigir tudo manualmente levaria dias.
 
 Neste desafio, você vai criar uma Skill que automatiza esse processo — analisando, auditando e refatorando qualquer projeto para o padrão MVC, independente da tecnologia.
