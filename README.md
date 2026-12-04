@@ -2,7 +2,7 @@
 
 ## Skill disponível
 
-A skill compartilhada [refactor-arch](.claude/skills/refactor-arch/SKILL.md) foi criada para o [Claude Code](https://code.claude.com/docs/en/skills). Sua localização na raiz permite usá-la nos três projetos deste repositório, sem manter cópias divergentes.
+A skill [refactor-arch](.claude/skills/refactor-arch/SKILL.md) foi criada para o [Claude Code](https://code.claude.com/docs/en/skills) e copiada para `.claude/skills/refactor-arch/` dentro de cada projeto, para que cada um possa ser aberto e usado de forma independente.
 
 Com o Claude Code instalado, configurado e autenticado, execute no terminal:
 
@@ -15,7 +15,77 @@ Para os demais exemplos, inicie o comando de dentro de `ecommerce-api-legacy` ou
 
 A análise e o relatório são apresentados sem alteração de arquivos. A skill espera confirmação explícita antes de fazer a baseline e modificar o projeto; mudanças incompatíveis e operações potencialmente destrutivas exigem autorização adicional. A cobertura e o resultado dependem das ferramentas e do ambiente disponíveis e devem ser verificados em cada execução.
 
-Ao longo do curso você aprendeu o que são Skills e como elas permitem que um agente de IA atue como um especialista em tarefas específicas. Agora imagine o seguinte cenário: você herdou 3 projetos legados com problemas de arquitetura, segurança e qualidade de código. Revisar e corrigir tudo manualmente levaria dias.
+## Análise Manual
+
+Os achados abaixo foram levantados pela leitura dos projetos antes da refatoração. Os relatórios completos, com arquivos, linhas, evidências e limitações, estão em [`reports/`](reports/).
+
+### Projeto 1 — `code-smells-project`
+
+- **CRITICAL:** SQL montado por concatenação com dados da requisição; endpoints administrativos de consulta SQL e reset do banco sem autenticação; segredo hardcoded exposto em `/health`; senhas em texto puro retornadas pela API; debugger ativo em todas as interfaces.
+- **HIGH:** `models.py` mistura persistência, regras e serialização; rotas/controllers acessam o banco diretamente; conexão global compartilhada; criação de pedido sem transação.
+- **MEDIUM:** consultas N+1, validação frágil de entradas e respostas de erro que expõem exceções internas.
+- **LOW:** valores mágicos, `print` usado como logging, nomes pouco descritivos e imports sem uso.
+
+Esses problemas foram relevantes porque permitiam acesso e alteração não autorizados dos dados, expunham credenciais e dificultavam isolar e testar as regras de negócio.
+
+### Projeto 2 — `ecommerce-api-legacy`
+
+- **CRITICAL:** credenciais e chave de pagamento hardcoded; logs com número de cartão e chave do gateway; hash de senha previsível e senha padrão; endpoints administrativos sem autenticação; uma classe concentra schema, rotas, SQL e pagamento.
+- **HIGH:** checkout cria usuário antes de validar pagamento e grava dados relacionados sem transação; exclusão deixa dados órfãos; dependências concretas tornam os testes difíceis.
+- **MEDIUM:** relatório com consultas N+1 e callbacks aninhados, validação mínima e erros inconsistentes.
+- **LOW:** nomes opacos, valores mágicos, `console.log` e código/configuração sem uso.
+
+O impacto principal era a exposição de credenciais e dados financeiros, além de persistência parcial e baixa testabilidade do fluxo crítico de checkout.
+
+### Projeto 3 — `task-manager-api`
+
+- **CRITICAL:** segredos hardcoded; senhas com MD5 sem salt e hashes devolvidos pela API; falta de autenticação/autorização permitia escalada para admin; debugger acessível pela rede.
+- **HIGH:** regras e persistência dentro das rotas, apesar da existência de pastas por camada.
+- **MEDIUM:** consultas N+1, validações que resultavam em 500, tratamento genérico de exceções, configuração sem app factory, ausência de paginação, APIs obsoletas confirmadas e seed destrutivo sem proteção.
+- **LOW:** nomes e valores mágicos, `print` em vez de logging e código morto/dependências sem uso.
+
+A inspeção mostrou que a presença de `models/`, `routes/` e `services/` não garantia separação: regras, consultas e validações ainda estavam concentradas nos handlers.
+
+## Construção da Skill
+
+A skill foi organizada em `SKILL.md` e cinco referências Markdown especializadas:
+
+- `analise.md`: heurísticas e evidências para identificar stack, arquitetura, contratos e testes sem presumir que nomes de diretórios comprovam responsabilidades.
+- `antipadroes.md`: sinais de detecção e severidades para segurança, arquitetura, integridade, desempenho, validação, qualidade e APIs obsoletas.
+- `relatorio.md`: formato consistente para achados únicos, contagens, limitações e estado após a execução.
+- `mvc.md`: responsabilidades adaptáveis de Model, View/Routes, Controller e composição/infraestrutura.
+- `playbook.md`: transformações com exemplos antes/depois e passos de baseline e validação.
+
+O `SKILL.md` impõe três fases sequenciais: análise somente leitura; auditoria com plano e confirmação explícita antes de escrever; e refatoração incremental seguida de testes, boot e verificação das interfaces. As referências orientam a adaptação à linguagem e ao framework, preservando contratos e separações úteis, em vez de impor uma árvore de diretórios idêntica. Também exigem evidência verificável, sanitização de segredos, ambiente isolado e comunicação clara de validações parciais ou não executadas.
+
+O catálogo inclui detecção de APIs obsoletas, mas exige confirmar símbolo e versão antes de classificar um achado. A skill não afirma que a auditoria é exaustiva nem que todos os problemas foram eliminados sem evidência; isso evitou, por exemplo, manter como defeito um falso positivo identificado no projeto 3.
+
+## Resultados
+
+### Projeto 1 — `code-smells-project`
+
+- **Auditoria:** 19 achados — 6 CRITICAL, 4 HIGH, 5 MEDIUM e 4 LOW.
+- **Antes → depois:** monólito plano em quatro módulos → `config/`, models por domínio, controllers, `views/`, middleware de erros e `app.py` como composition root.
+- **Validação:** 24 testes aprovados; 14 verificações de equivalência dos models; servidor iniciado em `127.0.0.1` e 24 requisições reais aos 16 endpoints originais com status esperado.
+- **Resultado:** corrigidos C1–C6, H1–H4, M1–M3, M5 e L1/L4. M4 ficou parcial porque o ramo 500 inesperado não foi provocado por falha real; L2 ficou parcial porque a devolução de estoque continua não implementada; L3 ficou parcial porque os parâmetros `id` das rotas foram mantidos.
+
+### Projeto 2 — `ecommerce-api-legacy`
+
+- **Auditoria:** 18 achados — 5 CRITICAL, 5 HIGH, 4 MEDIUM e 4 LOW.
+- **Antes → depois:** três arquivos com `AppManager` centralizador → configuração, models, serviço de pagamento, controllers, views, middlewares e composition root em `src/app.js`.
+- **Validação:** 10 testes de API aprovados; servidor iniciado e sequência de 10 requisições repetida. Respostas de sucesso e IDs de matrícula foram preservados; logs sem cartão completo nem chave.
+- **Resultado:** checkout transacional e gateway injetável; autenticação administrativa, senhas com `scrypt`, exclusão consistente e relatório ordenado. M3 ficou parcial porque o ramo 500 inesperado não foi exercitado; L1 ficou parcial para preservar nomes de payload já contratados; o rollback em falha injetada não foi verificado.
+
+### Projeto 3 — `task-manager-api`
+
+- **Auditoria:** 18 achados confirmados — 5 CRITICAL, 1 HIGH, 8 MEDIUM e 4 LOW. O H2 inicialmente reportado foi corrigido como falso positivo após a baseline demonstrar que o ORM já zerava `category_id` ao excluir uma categoria.
+- **Antes → depois:** organização parcial com regras nas rotas → `config/`, controllers, repositories, autenticação e tratamento central de erros; models e rotas existentes foram mantidos onde adequados.
+- **Validação:** 23 testes de API aprovados; boot em `127.0.0.1` e repetição da sequência de 45 requisições. 40 respostas foram idênticas e as 5 divergências foram explicadas por validações mais seguras, proteção de role e respostas JSON.
+- **Resultado:** autenticação assinada, hash com migração de MD5, paginação opcional e APIs atuais do SQLAlchemy/Python. L3 ficou parcial porque os `print` restantes pertencem ao script `seed.py`; L4 ficou parcial porque `NotificationService` foi mantido embora não seja usado pelas rotas.
+
+As evidências e limitações detalhadas de cada execução estão nos relatórios [`audit-project-1.md`](reports/audit-project-1.md), [`audit-project-2.md`](reports/audit-project-2.md) e [`audit-project-3.md`](reports/audit-project-3.md). Os relatórios registram logs e resultados de execução; não foram adicionadas capturas de tela.
+
+**Checklist resumido:** nos três projetos, a stack foi identificada; a auditoria encontrou mais de cinco achados incluindo CRITICAL/HIGH; a refatoração foi validada com testes e inicialização; e as interfaces foram comparadas com a baseline, com diferenças documentadas quando aplicável. Nenhum projeto foi declarado livre de todos os anti-patterns.
 
 Neste desafio, você vai criar uma Skill que automatiza esse processo — analisando, auditando e refatorando qualquer projeto para o padrão MVC, independente da tecnologia.
 
